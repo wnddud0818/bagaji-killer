@@ -1,0 +1,28 @@
+{
+  "name": "@bagaji-killer/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "바가지킬러 공유 도메인 로직 — 프레임워크 독립 (Next.js/React-DOM 의존 금지)",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./domain/*": "./src/domain/*.ts",
+    "./schemas/*": "./src/schemas/*.ts",
+    "./utils/*": "./src/utils/*.ts",
+    "./api-client": "./src/api-client/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

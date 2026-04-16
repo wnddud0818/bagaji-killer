@@ -23,3 +23,16 @@ venv/
 .env
 .env.*
 !.env.example
+
+# Turbo
+.turbo/
+
+# TypeScript
+*.tsbuildinfo
+
+# Playwright
+playwright-report/
+test-results/
+
+# Prisma
+prisma/migrations/*.sql

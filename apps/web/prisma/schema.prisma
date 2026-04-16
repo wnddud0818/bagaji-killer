@@ -1,0 +1,208 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [postgis]
+}
+
+// ============================
+// Enums
+// ============================
+
+enum Category {
+  TAXI
+  SEAFOOD
+  STREET_FOOD
+  LODGING
+}
+
+enum ReportStatus {
+  PENDING
+  VERIFIED
+  DISPUTED
+  REJECTED
+}
+
+enum FairnessFlag {
+  FAIR
+  SUSPICIOUS
+  RIPOFF
+}
+
+enum VoteKind {
+  TRUST
+  DISTRUST
+  DUPLICATE
+}
+
+enum TrustBadgeKind {
+  HONEST_SCALE      // 양심저울 (수산물)
+  HONEST_STORE      // 양심가게 (노점)
+  FAIR_PRICE        // 공정가격 (일반)
+  VERIFIED_LODGING  // 안심숙소
+}
+
+enum EvidenceKind {
+  PHOTO
+  RECEIPT
+  MENU_BOARD
+  METER
+}
+
+// ============================
+// Core entities
+// ============================
+
+model User {
+  id         String   @id @default(cuid())
+  supabaseId String?  @unique
+  nickname   String
+  trustScore Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  reports Report[]
+  votes   Vote[]
+}
+
+model Venue {
+  id           String          @id @default(cuid())
+  name         String
+  category     Category
+  address      String
+  district     String
+  area         String?
+  lat          Float
+  lng          Float
+  // PostGIS 지리 좌표 (GIST 인덱스 별도 마이그레이션)
+  location     Unsupported("geography(Point,4326)")?
+  kakaoPlaceId String?         @unique
+  phone        String?
+  openingHours Json?
+  trustBadge   TrustBadgeKind?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  reports Report[]
+
+  @@index([category])
+  @@index([district])
+  @@index([area])
+}
+
+model Report {
+  id            String       @id @default(cuid())
+  userId        String?
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  venueId       String?
+  venue         Venue?       @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  category      Category
+  itemName      String
+  price         Int
+  expectedPrice Int?
+  fairness      FairnessFlag @default(SUSPICIOUS)
+  comment       String?
+  occurredAt    DateTime
+  lat           Float?
+  lng           Float?
+  location      Unsupported("geography(Point,4326)")?
+  // 카테고리별 추가 데이터 (TaxiPayload | SeafoodPayload | StreetFoodPayload | LodgingPayload)
+  payload       Json         @default("{}")
+  status        ReportStatus @default(PENDING)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  evidence Evidence[]
+  votes    Vote[]
+
+  @@index([category, createdAt(sort: Desc)])
+  @@index([venueId])
+  @@index([status])
+  @@index([fairness])
+}
+
+model Evidence {
+  id          String       @id @default(cuid())
+  reportId    String
+  report      Report       @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  kind        EvidenceKind
+  url         String
+  mimeType    String
+  width       Int?
+  height      Int?
+  capturedAt  DateTime?
+  createdAt   DateTime     @default(now())
+}
+
+model Vote {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reportId String
+  report   Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  kind     VoteKind
+  createdAt DateTime @default(now())
+
+  @@unique([userId, reportId, kind])
+  @@index([reportId])
+}
+
+// ============================
+// Category-specific reference data
+// ============================
+
+/// 부산 택시 요금 테이블 (구간별, 시기별)
+model TaxiFareTable {
+  id              String   @id @default(cuid())
+  region          String   @default("부산")
+  baseFare        Int
+  baseDistanceM   Int
+  perMeterFare    Float
+  perTimeFare     Float
+  nightMultiplier Float    @default(1.2)
+  nightStartHour  Int      @default(23)
+  nightEndHour    Int      @default(4)
+  effectiveFrom   DateTime
+  effectiveTo     DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([region, effectiveFrom])
+}
+
+/// 수산물 당일 시세
+model SeafoodDailyPrice {
+  id          String   @id @default(cuid())
+  itemName    String
+  marketArea  String
+  unit        String   @default("kg")
+  lowPrice    Int
+  highPrice   Int
+  medianPrice Int
+  date        DateTime @db.Date
+  source      String   @default("사용자 평균")
+  createdAt   DateTime @default(now())
+
+  @@unique([itemName, marketArea, date])
+  @@index([date])
+  @@index([marketArea])
+}
+
+/// 숙박 공정 가격 밴드
+model LodgingFairPrice {
+  id            String   @id @default(cuid())
+  area          String
+  season        String
+  roomType      String
+  fairMin       Int
+  fairMax       Int
+  effectiveFrom DateTime
+  effectiveTo   DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([area, season])
+}
