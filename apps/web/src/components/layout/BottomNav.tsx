@@ -20,20 +20,21 @@ export function BottomNav() {
       <div className="flex h-16 items-center justify-around px-2">
         {NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href
+          const isFab = 'isFab' in item && item.isFab
           return (
             <Link
               key={item.href}
               href={item.href}
               className={cn(
                 'flex flex-col items-center gap-0.5',
-                item.isFab
+                isFab
                   ? 'relative -top-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-2xl text-white shadow-lg'
                   : 'min-w-[52px] rounded-lg px-2 py-1',
-                !item.isFab && isActive ? 'text-red-500' : !item.isFab ? 'text-gray-500' : ''
+                !isFab && isActive ? 'text-red-500' : !isFab ? 'text-gray-500' : ''
               )}
             >
-              <span className={item.isFab ? 'text-2xl' : 'text-xl'}>{item.icon}</span>
-              {!item.isFab && (
+              <span className={isFab ? 'text-2xl' : 'text-xl'}>{item.icon}</span>
+              {!isFab && (
                 <span className={cn('text-[10px] font-medium', isActive && 'text-red-500')}>
                   {item.label}
                 </span>

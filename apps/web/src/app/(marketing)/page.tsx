@@ -1,9 +1,12 @@
 import { Suspense } from 'react'
 import { DomainTile } from '@/components/domain/DomainTile'
 import { SeafoodDailyPriceTable } from '@/components/domain/SeafoodDailyPriceTable'
+import { getLatestBusanVisitorStat } from '@/server/visit-korea/service'
 import { getAllCategories } from '@core/domain/category'
 import Link from 'next/link'
 import { prisma } from '@/server/db/prisma'
+
+export const dynamic = 'force-dynamic'
 
 async function getDomainStats() {
   try {
@@ -32,7 +35,11 @@ async function getTodaySeafoodPrices() {
 }
 
 export default async function HomePage() {
-  const [stats, seafoodPrices] = await Promise.all([getDomainStats(), getTodaySeafoodPrices()])
+  const [stats, seafoodPrices, visitorStat] = await Promise.all([
+    getDomainStats(),
+    getTodaySeafoodPrices(),
+    getLatestBusanVisitorStat().catch(() => null),
+  ])
   const categories = getAllCategories()
 
   const DOMAIN_TODAY_STATS: Partial<Record<string, string>> = {
@@ -43,7 +50,7 @@ export default async function HomePage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl pb-nav">
+    <div className="pb-nav mx-auto max-w-2xl">
       {/* 히어로 */}
       <section className="px-4 py-8 text-center">
         <h1 className="text-2xl font-black tracking-tight text-gray-900 sm:text-3xl">
@@ -52,6 +59,12 @@ export default async function HomePage() {
         <p className="mt-2 text-base font-medium text-gray-600">
           부산 여행의 즐거움, 정직한 가격에서 시작됩니다.
         </p>
+        {visitorStat && (
+          <p className="mt-2 text-xs text-gray-400">
+            {visitorStat.label} · {visitorStat.statDate} 기준{' '}
+            {Math.round(visitorStat.visitorCount).toLocaleString('ko-KR')}명
+          </p>
+        )}
         <div className="mt-4 flex items-center justify-center gap-3">
           <Link
             href="/report/new"

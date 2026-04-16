@@ -1,10 +1,9 @@
 import type { NextConfig } from 'next'
+import path from 'node:path'
 
 const nextConfig: NextConfig = {
-  // 실험적 기능
-  experimental: {
-    typedRoutes: true,
-  },
+  typedRoutes: true,
+  outputFileTracingRoot: path.join(process.cwd(), '../..'),
   // Supabase Storage 및 Kakao 이미지 도메인 허용
   images: {
     remotePatterns: [
@@ -16,6 +15,14 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 't1.kakaocdn.net',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.visitkorea.or.kr',
+      },
+      {
+        protocol: 'http',
+        hostname: '*.visitkorea.or.kr',
       },
     ],
   },

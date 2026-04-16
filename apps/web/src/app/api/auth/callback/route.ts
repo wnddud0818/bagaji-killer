@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/server/auth/supabase-server'
+import { upsertUserFromSupabase } from '@/server/db/queries/users'
 
 /** Supabase OAuth 콜백 핸들러 */
 export async function GET(req: NextRequest) {
@@ -11,6 +12,14 @@ export async function GET(req: NextRequest) {
     const supabase = await createSupabaseServer()
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (user) {
+        await upsertUserFromSupabase(user)
+      }
+
       return NextResponse.redirect(`${origin}${next}`)
     }
   }

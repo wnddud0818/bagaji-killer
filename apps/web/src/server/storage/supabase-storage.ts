@@ -20,8 +20,12 @@ export async function createSignedUploadUrl(fileName: string, reportId: string) 
 
   if (error) throw error
 
+  const signedUrl = data.signedUrl.startsWith('http')
+    ? data.signedUrl
+    : `${env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1${data.signedUrl}`
+
   return {
-    signedUrl: data.signedUrl,
+    signedUrl,
     token: data.token,
     path,
     publicUrl: `${env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`,

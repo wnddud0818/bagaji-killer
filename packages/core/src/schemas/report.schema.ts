@@ -36,7 +36,8 @@ const LodgingPayloadSchema = z.object({
 })
 
 const BaseReportSchema = z.object({
-  venueId: z.string().cuid().optional(),
+  venueId: z.string().min(1).max(100).optional(),
+  locationLabel: z.string().min(1).max(120).optional(),
   itemName: z.string().min(1, '품목명을 입력해주세요').max(100),
   price: z.number().int().positive('가격을 입력해주세요'),
   fairness: z.nativeEnum(FairnessFlag),
@@ -63,7 +64,33 @@ export const CreateReportSchema = z.discriminatedUnion('category', [
     category: z.literal(Category.LODGING),
     payload: LodgingPayloadSchema,
   }),
-])
+]).superRefine((data, ctx) => {
+  if (data.venueId) return
+
+  if (!data.locationLabel) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['locationLabel'],
+      message: '장소명을 선택해주세요',
+    })
+  }
+
+  if (data.lat === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['lat'],
+      message: '위도 정보가 필요합니다',
+    })
+  }
+
+  if (data.lng === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['lng'],
+      message: '경도 정보가 필요합니다',
+    })
+  }
+})
 
 export type CreateReportInput = z.infer<typeof CreateReportSchema>
 

@@ -85,6 +85,16 @@ model Venue {
   phone        String?
   openingHours Json?
   trustBadge   TrustBadgeKind?
+  officialSource        String?
+  officialContentId     String?   @unique
+  officialContentTypeId Int?
+  officialTitle         String?
+  officialImage         String?
+  officialThumbnail     String?
+  officialOverview      String?
+  officialHomepage      String?
+  officialTel           String?
+  officialRaw           Json?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
@@ -110,6 +120,7 @@ model Report {
   occurredAt    DateTime
   lat           Float?
   lng           Float?
+  locationLabel String?
   location      Unsupported("geography(Point,4326)")?
   // 카테고리별 추가 데이터 (TaxiPayload | SeafoodPayload | StreetFoodPayload | LodgingPayload)
   payload       Json         @default("{}")
@@ -205,4 +216,64 @@ model LodgingFairPrice {
   createdAt     DateTime @default(now())
 
   @@index([area, season])
+}
+
+/// 한국관광공사 공식 장소 캐시
+model TourOfficialPlace {
+  id            String   @id @default(cuid())
+  source        String   @default("VISIT_KOREA")
+  contentId     String   @unique
+  contentTypeId Int
+  title         String
+  district      String?
+  areaCode      String?
+  signguCode    String?
+  addr1         String?
+  addr2         String?
+  lat           Float?
+  lng           Float?
+  tel           String?
+  homepage      String?
+  image         String?
+  thumbnail     String?
+  overview      String?
+  raw           Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([contentTypeId])
+  @@index([areaCode, signguCode])
+  @@index([district])
+}
+
+/// 관광지 집중률 방문자 추이 예측 캐시
+model TourCrowdForecast {
+  id              String   @id @default(cuid())
+  sourcePlaceName String
+  areaCode        String
+  signguCode      String?
+  forecastDate    DateTime @db.Date
+  crowdRate       Float
+  raw             Json     @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([sourcePlaceName, areaCode, signguCode, forecastDate])
+  @@index([areaCode, signguCode, forecastDate])
+}
+
+/// 광역/기초 지자체 방문자수 집계 캐시
+model TourVisitorStat {
+  id          String   @id @default(cuid())
+  scopeType   String
+  areaCode    String
+  signguCode  String?
+  statDate    DateTime @db.Date
+  visitorCount Float
+  raw         Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([scopeType, areaCode, signguCode, statDate])
+  @@index([scopeType, areaCode, signguCode, statDate])
 }

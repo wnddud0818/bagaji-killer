@@ -8,6 +8,7 @@ import { listVenuesByCategory } from '@/server/db/queries/venues'
 import Link from 'next/link'
 
 export const metadata: Metadata = { title: '수산물 시세' }
+export const dynamic = 'force-dynamic'
 
 async function getSeafoodData() {
   const today = new Date()

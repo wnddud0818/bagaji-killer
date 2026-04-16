@@ -12,7 +12,18 @@ declare global {
         load: (callback: () => void) => void
         Map: new (container: HTMLElement, options: KakaoMapOptions) => KakaoMap
         LatLng: new (lat: number, lng: number) => KakaoLatLng
-        Marker: new (options: { position: KakaoLatLng; map?: KakaoMap }) => KakaoMarker
+        Size: new (width: number, height: number) => KakaoSize
+        Point: new (x: number, y: number) => KakaoPoint
+        MarkerImage: new (
+          src: string,
+          size: KakaoSize,
+          options?: { offset?: KakaoPoint }
+        ) => KakaoMarkerImage
+        Marker: new (options: {
+          position: KakaoLatLng
+          map?: KakaoMap
+          image?: KakaoMarkerImage
+        }) => KakaoMarker
         InfoWindow: new (options: { content: string; removable?: boolean }) => KakaoInfoWindow
         MarkerClusterer: new (options: {
           map: KakaoMap
@@ -20,8 +31,16 @@ declare global {
           minLevel?: number
         }) => KakaoMarkerClusterer
         event: {
-          addListener: (target: unknown, type: string, handler: () => void) => void
-          removeListener: (target: unknown, type: string, handler: () => void) => void
+          addListener: (
+            target: unknown,
+            type: string,
+            handler: (mouseEvent?: KakaoMouseEvent) => void
+          ) => void
+          removeListener: (
+            target: unknown,
+            type: string,
+            handler: (mouseEvent?: KakaoMouseEvent) => void
+          ) => void
         }
       }
     }
@@ -36,6 +55,9 @@ export interface KakaoLatLng {
   getLat: () => number
   getLng: () => number
 }
+export type KakaoSize = object
+export type KakaoPoint = object
+export type KakaoMarkerImage = object
 export interface KakaoMap {
   setCenter: (latlng: KakaoLatLng) => void
   setLevel: (level: number) => void
@@ -49,6 +71,9 @@ export interface KakaoMarker {
 export interface KakaoInfoWindow {
   open: (map: KakaoMap, marker: KakaoMarker) => void
   close: () => void
+}
+export interface KakaoMouseEvent {
+  latLng: KakaoLatLng
 }
 export interface KakaoMarkerClusterer {
   addMarker: (marker: KakaoMarker) => void
