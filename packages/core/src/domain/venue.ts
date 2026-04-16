@@ -49,6 +49,15 @@ export interface VenueSummary {
   reportCount: number
   avgPrice?: number
   lastReportedAt?: string
+  officialSource?: string
+  officialContentId?: string
+  officialContentTypeId?: number
+  officialTitle?: string
+  officialImage?: string
+  officialThumbnail?: string
+  officialOverview?: string
+  officialHomepage?: string
+  officialTel?: string
 }
 
 export function getTrustBadgeMeta(badge: TrustBadgeKind) {

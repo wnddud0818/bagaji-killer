@@ -1,53 +1,88 @@
 import type { Metadata } from 'next'
-import { PageShell } from '@/components/layout/PageShell'
 import Link from 'next/link'
+import { PageShell } from '@/components/layout/PageShell'
+import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
+import { LogoutButton } from '@/components/auth/LogoutButton'
+import { getUser } from '@/server/auth/session'
+import { getUserBySupabaseId, upsertUserFromSupabase } from '@/server/db/queries/users'
+import { prisma } from '@/server/db/prisma'
 
 export const metadata: Metadata = { title: '내 정보' }
+export const dynamic = 'force-dynamic'
 
-export default function MePage() {
-  // TODO: getUser() 로 세션 체크 후 로그인 유도
+export default async function MePage() {
+  const authUser = await getUser()
+
+  if (!authUser) {
+    return (
+      <PageShell maxWidth="md">
+        <h1 className="mb-6 text-xl font-black text-gray-900">내 정보</h1>
+
+        <div className="rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm">
+          <p className="mb-3 text-4xl">👤</p>
+          <h2 className="font-bold text-gray-900">로그인이 필요합니다</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            로그인하면 내 제보를 계정과 연결하고
+            <br />
+            신뢰 점수를 쌓을 수 있습니다.
+          </p>
+          <div className="mt-4 space-y-2">
+            <KakaoLoginButton
+              className="w-full rounded-xl bg-yellow-400 py-3 text-sm font-bold text-gray-900 transition hover:bg-yellow-500"
+            />
+            <Link
+              href="/report/new"
+              className="block w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+            >
+              익명으로 제보하기
+            </Link>
+          </div>
+        </div>
+      </PageShell>
+    )
+  }
+
+  const appUser = (await getUserBySupabaseId(authUser.id)) ?? (await upsertUserFromSupabase(authUser))
+  const reportCount = await prisma.report.count({
+    where: { userId: appUser.id },
+  })
+
   return (
     <PageShell maxWidth="md">
       <h1 className="mb-6 text-xl font-black text-gray-900">내 정보</h1>
 
-      {/* 로그인 유도 카드 (비로그인 상태) */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm">
-        <p className="text-4xl mb-3">👤</p>
-        <h2 className="font-bold text-gray-900">로그인이 필요합니다</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          로그인하면 내 제보를 관리하고<br />신뢰 점수를 쌓을 수 있습니다
-        </p>
-        <div className="mt-4 space-y-2">
-          <button className="w-full rounded-xl bg-yellow-400 py-3 text-sm font-bold text-gray-900 transition hover:bg-yellow-500">
-            카카오로 로그인
-          </button>
-          <button className="w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50">
-            이메일로 로그인
-          </button>
+      <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm text-gray-400">로그인 계정</p>
+            <h2 className="mt-1 text-xl font-black text-gray-900">{appUser.nickname}</h2>
+            <p className="mt-1 text-sm text-gray-500">{authUser.email ?? '카카오 계정'}</p>
+          </div>
+          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            인증 사용자
+          </span>
         </div>
-      </div>
 
-      {/* 가이드 */}
-      <div className="mt-6 space-y-3">
-        <h3 className="font-semibold text-gray-700">바가지킬러 이용 가이드</h3>
-        {[
-          { icon: '🚨', title: '바가지 제보', desc: '부당 요금을 당했다면 즉시 제보하세요', href: '/report/new' },
-          { icon: '🗺️', title: '지도로 확인', desc: '내 주변 바가지 제보를 지도로 확인', href: '/map' },
-          { icon: '🐟', title: '수산물 시세', desc: '오늘의 시장 시세를 미리 확인', href: '/seafood' },
-        ].map((item) => (
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <div className="rounded-2xl bg-gray-50 p-4">
+            <p className="text-xs text-gray-400">작성한 제보</p>
+            <p className="mt-1 text-2xl font-black text-gray-900">{reportCount}</p>
+          </div>
+          <div className="rounded-2xl bg-gray-50 p-4">
+            <p className="text-xs text-gray-400">신뢰 점수</p>
+            <p className="mt-1 text-2xl font-black text-gray-900">{appUser.trustScore}</p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex gap-2">
           <Link
-            key={item.href}
-            href={item.href}
-            className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 transition hover:bg-gray-50"
+            href="/report/new"
+            className="flex-1 rounded-xl bg-red-500 px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-red-600"
           >
-            <span className="text-2xl">{item.icon}</span>
-            <div className="flex-1">
-              <p className="font-semibold text-gray-900">{item.title}</p>
-              <p className="text-sm text-gray-500">{item.desc}</p>
-            </div>
-            <span className="text-gray-300">→</span>
+            새 제보 작성
           </Link>
-        ))}
+          <LogoutButton className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50" />
+        </div>
       </div>
     </PageShell>
   )

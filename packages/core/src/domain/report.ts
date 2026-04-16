@@ -80,10 +80,17 @@ export interface ReportSummary {
   category: Category
   itemName: string
   price: number
+  expectedPrice?: number
   fairness: FairnessFlag
+  comment?: string
+  occurredAt: string
   lat?: number
   lng?: number
+  locationLabel?: string
+  venueId?: string
   venueName?: string
+  evidenceCount: number
+  evidencePreviewUrls: string[]
   trustScore: number
   createdAt: string
 }

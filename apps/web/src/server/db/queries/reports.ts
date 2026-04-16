@@ -1,8 +1,26 @@
+import { computeTrust } from '@core/domain/trust'
+import { haversineDistanceM } from '@core/utils/geo'
 import { prisma } from '../prisma'
-import type { Category, FairnessFlag, Prisma } from '@prisma/client'
+import type { Prisma, Category, FairnessFlag, EvidenceKind } from '@prisma/client'
+import type { ReportSummary } from '@core/domain/report'
+
+const reportListInclude = {
+  venue: { select: { id: true, name: true } },
+  evidence: {
+    select: { url: true, kind: true, mimeType: true, width: true, height: true },
+    take: 3,
+    orderBy: { createdAt: 'desc' },
+  },
+  _count: { select: { votes: true, evidence: true } },
+} as const
+
+type ReportListRecord = Prisma.ReportGetPayload<{
+  include: typeof reportListInclude
+}>
 
 export interface ListReportsOptions {
   category?: Category
+  categories?: Category[]
   fairness?: FairnessFlag
   venueId?: string
   lat?: number
@@ -12,39 +30,99 @@ export interface ListReportsOptions {
   offset?: number
 }
 
-export async function listReports(opts: ListReportsOptions = {}) {
-  const { category, fairness, venueId, limit = 20, offset = 0 } = opts
+function buildReportWhere(opts: ListReportsOptions): Prisma.ReportWhereInput {
+  const categories =
+    opts.categories && opts.categories.length > 0
+      ? opts.categories
+      : opts.category
+        ? [opts.category]
+        : undefined
 
-  const where: Prisma.ReportWhereInput = {
+  return {
     status: { not: 'REJECTED' },
-    ...(category && { category }),
-    ...(fairness && { fairness }),
-    ...(venueId && { venueId }),
+    ...(categories ? { category: { in: categories } } : {}),
+    ...(opts.fairness && { fairness: opts.fairness }),
+    ...(opts.venueId && { venueId: opts.venueId }),
   }
+}
 
-  // PostGIS 반경 쿼리는 raw SQL로 처리 (ST_DWithin)
-  // TODO: opts.lat/lng/radiusM 있을 때 raw query로 교체
+function sortByDistance(
+  reports: ReportListRecord[],
+  lat: number,
+  lng: number,
+  radiusM: number
+) {
+  return reports
+    .filter((report) => report.lat !== null && report.lng !== null)
+    .map((report) => ({
+      report,
+      distance: haversineDistanceM(lat, lng, report.lat!, report.lng!),
+    }))
+    .filter((item) => item.distance <= radiusM)
+    .sort((a, b) => {
+      if (a.distance !== b.distance) return a.distance - b.distance
+      return b.report.createdAt.getTime() - a.report.createdAt.getTime()
+    })
+    .map((item) => item.report)
+}
+
+export function buildReportSummary(report: ReportListRecord): ReportSummary {
+  const trustScore = computeTrust({
+    evidenceCount: report.evidence.length,
+    trustVotes: 0,
+    distrustVotes: 0,
+    duplicateVotes: 0,
+    authorTrustScore: 50,
+    daysSinceReport: Math.floor((Date.now() - report.createdAt.getTime()) / (1000 * 60 * 60 * 24)),
+  })
+
+  return {
+    id: report.id,
+    category: report.category,
+    itemName: report.itemName,
+    price: report.price,
+    expectedPrice: report.expectedPrice ?? undefined,
+    fairness: report.fairness,
+    comment: report.comment ?? undefined,
+    occurredAt: report.occurredAt.toISOString(),
+    lat: report.lat ?? undefined,
+    lng: report.lng ?? undefined,
+    locationLabel: report.locationLabel ?? undefined,
+    venueId: report.venueId ?? undefined,
+    venueName: report.venue?.name ?? undefined,
+    evidenceCount: report._count.evidence,
+    evidencePreviewUrls: report.evidence.map((evidence) => evidence.url),
+    trustScore,
+    createdAt: report.createdAt.toISOString(),
+  }
+}
+
+export async function listReports(opts: ListReportsOptions = {}) {
+  const { lat, lng, radiusM = 5000, limit = 20, offset = 0 } = opts
+  const where = buildReportWhere(opts)
+
   const reports = await prisma.report.findMany({
     where,
     orderBy: { createdAt: 'desc' },
-    take: limit,
-    skip: offset,
-    include: {
-      venue: { select: { name: true } },
-      evidence: { select: { url: true, kind: true }, take: 3 },
-      _count: { select: { votes: true } },
-    },
+    take: lat !== undefined && lng !== undefined ? Math.max(limit + offset, 100) : limit,
+    skip: lat !== undefined && lng !== undefined ? 0 : offset,
+    include: reportListInclude,
   })
 
-  return reports
+  if (lat === undefined || lng === undefined) {
+    return reports
+  }
+
+  return sortByDistance(reports, lat, lng, radiusM).slice(offset, offset + limit)
 }
 
 export async function getReportById(id: string) {
   return prisma.report.findUnique({
     where: { id },
     include: {
+      user: { select: { id: true, nickname: true, trustScore: true } },
       venue: true,
-      evidence: true,
+      evidence: { orderBy: { createdAt: 'desc' } },
       votes: { select: { kind: true } },
     },
   })
@@ -54,23 +132,50 @@ export async function createReport(data: Prisma.ReportCreateInput) {
   return prisma.report.create({ data })
 }
 
-export async function listNearbyReports(
-  lat: number,
-  lng: number,
-  radiusM: number,
-  category?: Category
+export async function createReportEvidence(
+  reportId: string,
+  evidence: Array<{
+    kind: EvidenceKind
+    url: string
+    mimeType: string
+    width?: number
+    height?: number
+  }>
 ) {
-  // PostGIS ST_DWithin 쿼리
-  // 실제 마이그레이션 후 location 컬럼이 있을 때 사용
-  const categoryFilter = category ? `AND r.category = '${category}'::\"Category\"` : ''
-  const reports = await prisma.$queryRaw<{ id: string; distance: number }[]>`
-    SELECT r.id, ST_Distance(r.location, ST_MakePoint(${lng}, ${lat})::geography) AS distance
-    FROM "Report" r
-    WHERE r.status != 'REJECTED'
-      AND ST_DWithin(r.location, ST_MakePoint(${lng}, ${lat})::geography, ${radiusM})
-      ${Prisma.raw(categoryFilter)}
-    ORDER BY distance ASC
-    LIMIT 20
-  `
-  return reports
+  if (evidence.length === 0) return
+
+  await prisma.evidence.createMany({
+    data: evidence.map((item) => ({
+      reportId,
+      kind: item.kind,
+      url: item.url,
+      mimeType: item.mimeType,
+      width: item.width,
+      height: item.height,
+    })),
+  })
+
+  const report = await prisma.report.findUnique({
+    where: { id: reportId },
+    select: { category: true, payload: true },
+  })
+
+  if (!report || report.category !== 'STREET_FOOD') return
+
+  const currentPayload =
+    typeof report.payload === 'object' && report.payload !== null
+      ? (report.payload as Record<string, unknown>)
+      : {}
+
+  if (typeof currentPayload.menuPhotoUrl === 'string') return
+
+  await prisma.report.update({
+    where: { id: reportId },
+    data: {
+      payload: {
+        ...currentPayload,
+        menuPhotoUrl: evidence[0]?.url,
+      },
+    },
+  })
 }

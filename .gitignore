@@ -24,6 +24,9 @@ venv/
 .env.*
 !.env.example
 
+# Local Supabase CLI
+supabase/
+
 # Turbo
 .turbo/
 

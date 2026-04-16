@@ -1,7 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { loadKakaoMapSdk, type KakaoMap } from '@/lib/kakao-map-loader'
+import {
+  loadKakaoMapSdk,
+  type KakaoInfoWindow,
+  type KakaoMap,
+  type KakaoMarker,
+  type KakaoMouseEvent,
+} from '@/lib/kakao-map-loader'
 import { env } from '@/lib/env'
 import { BUSAN_MAP_CENTER, BUSAN_MAP_ZOOM } from '@/lib/constants'
 
@@ -11,6 +17,8 @@ export interface MapMarkerData {
   lng: number
   category?: string
   label?: string
+  description?: string
+  color?: string
   onClick?: () => void
 }
 
@@ -20,6 +28,7 @@ export interface MapViewProps {
   markers?: MapMarkerData[]
   className?: string
   onMapReady?: (map: KakaoMap) => void
+  onMapClick?: (coords: { lat: number; lng: number }) => void
 }
 
 /**
@@ -33,6 +42,7 @@ export function MapView({
   markers = [],
   className,
   onMapReady,
+  onMapClick,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<KakaoMap | null>(null)
@@ -62,30 +72,105 @@ export function MapView({
     }
 
     initMap()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!isLoaded || !mapRef.current) return
+    const { kakao } = window
+    mapRef.current.setCenter(new kakao.maps.LatLng(center.lat, center.lng))
+    mapRef.current.setLevel(level)
+  }, [center, isLoaded, level])
+
+  useEffect(() => {
+    if (!isLoaded || !mapRef.current || !onMapClick) return
+
+    const { kakao } = window
+    const handleClick = (mouseEvent?: KakaoMouseEvent) => {
+      if (!mouseEvent) return
+
+      onMapClick({
+        lat: mouseEvent.latLng.getLat(),
+        lng: mouseEvent.latLng.getLng(),
+      })
+    }
+
+    kakao.maps.event.addListener(mapRef.current, 'click', handleClick)
+
+    return () => {
+      kakao.maps.event.removeListener(mapRef.current, 'click', handleClick)
+    }
+  }, [isLoaded, onMapClick])
 
   // 마커 동기화
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return
     const { kakao } = window
-    const kakaoMarkers: ReturnType<typeof window.kakao.maps.Marker.prototype.setMap>[] = []
+    const kakaoMarkers: KakaoMarker[] = []
+    const infoWindows: KakaoInfoWindow[] = []
+
+    function escapeHtml(value: string) {
+      return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;')
+    }
+
+    function createMarkerImage(color: string) {
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="44" viewBox="0 0 34 44">
+          <path d="M17 0C7.611 0 0 7.611 0 17c0 12.75 17 27 17 27s17-14.25 17-27C34 7.611 26.389 0 17 0z" fill="${color}"/>
+          <circle cx="17" cy="17" r="7" fill="white"/>
+        </svg>
+      `.trim()
+
+      return new kakao.maps.MarkerImage(
+        `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+        new kakao.maps.Size(34, 44),
+        { offset: new kakao.maps.Point(17, 44) }
+      )
+    }
 
     markers.forEach((m) => {
       const pos = new kakao.maps.LatLng(m.lat, m.lng)
-      const marker = new kakao.maps.Marker({ position: pos, map: mapRef.current! })
-      if (m.onClick) {
+      const marker = new kakao.maps.Marker({
+        position: pos,
+        map: mapRef.current!,
+        ...(m.color ? { image: createMarkerImage(m.color) } : {}),
+      })
+
+      if (m.label || m.description) {
+        const infoWindow = new kakao.maps.InfoWindow({
+          content: `
+            <div style="padding:10px 12px;max-width:220px;">
+              ${m.label ? `<div style="font-weight:700;color:#111827;">${escapeHtml(m.label)}</div>` : ''}
+              ${m.description ? `<div style="margin-top:4px;font-size:12px;color:#6B7280;">${escapeHtml(m.description)}</div>` : ''}
+            </div>
+          `,
+        })
+
+        kakao.maps.event.addListener(marker, 'click', () => {
+          infoWindow.open(mapRef.current!, marker)
+          m.onClick?.()
+        })
+        infoWindows.push(infoWindow)
+      } else if (m.onClick) {
         kakao.maps.event.addListener(marker, 'click', m.onClick)
       }
+
       kakaoMarkers.push(marker)
     })
 
     return () => {
       kakaoMarkers.forEach((marker) => {
-        // @ts-expect-error — marker type
-        marker.setMap?.(null)
+        marker.setMap(null)
       })
+      infoWindows.forEach((infoWindow) => infoWindow.close())
     }
   }, [isLoaded, markers])
 
